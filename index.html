@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Golfturnering – Slagspel</title>
+
+<style>
+body {
+    font-family: system-ui, sans-serif;
+    background: #f4f6f8;
+    margin: 0;
+    padding: 10px;
+}
+
+h1 { text-align: center; }
+
+button {
+    padding: 8px 12px;
+    margin: 4px;
+    cursor: pointer;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.admin { background: #2e7d32; color: white; border: none; }
+.danger { background: #c62828; color: white; border: none; }
+
+.table-wrapper {
+    overflow-x: auto;
+    margin-top: 10px;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    background: white;
+    min-width: 1200px;
+}
+
+th, td {
+    border: 1px solid #ccc;
+    padding: 6px;
+    text-align: center;
+}
+
+th {
+    background: #2e7d32;
+    color: white;
+    position: sticky;
+    top: 0;
+}
+
+.player {
+    text-align: left;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+input {
+    width: 48px;
+    text-align: center;
+    font-size: 14px;
+}
+
+.hidden { display: none; }
+
+.medal-1 { background: #fff9c4; }
+.medal-2 { background: #eceff1; }
+.medal-3 { background: #ffe0b2; }
+
+.note {
+    text-align: center;
+    font-size: 0.9em;
+    color: #555;
+    margin-top: 8px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🏌️ Golfturnering – Slagspel</h1>
+
+<div id="loginBox" style="text-align:center;">
+    <input type="password" id="password" placeholder="Admin-lösenord">
+    <button class="admin" onclick="login()">Logga in</button>
+</div>
+
+<div id="adminControls" class="hidden" style="text-align:center;">
+    <button class="danger" onclick="logout()">Logga ut</button>
+    <button class="admin" onclick="addPlayer()">➕ Spelare</button>
+    <button class="danger" onclick="removePlayer()">🗑 Spelare</button>
+</div>
+
+<div class="table-wrapper">
+<table id="golfTable">
+    <thead></thead>
+    <tbody></tbody>
+</table>
+</div>
+
+<p class="note">
+Sortering sker på <b>Netto</b> • Lägre är bättre • Endast admin kan redigera
+</p>
+
+<script>
+const ADMIN_PASSWORD = "golf2026"; // 🔑 BYT LÖSENORD
+const COURSES = 10;
+
+let isAdmin = false;
+let courses = Array.from({length: COURSES}, (_, i) => `Bana ${i+1}`);
+
+const table = document.getElementById("golfTable");
+const thead = table.createTHead();
+const tbody = table.createTBody();
+
+function login() {
+    if (password.value === ADMIN_PASSWORD) {
+        isAdmin = true;
+        loginBox.classList.add("hidden");
+        adminControls.classList.remove("hidden");
+        enableInputs(true);
+    } else {
+        alert("Fel lösenord");
+    }
+}
+
+function logout() {
+    isAdmin = false;
+    loginBox.classList.remove("hidden");
+    adminControls.classList.add("hidden");
+    enableInputs(false);
+}
+
+function enableInputs(enable) {
+    document.querySelectorAll(".score, .hcp").forEach(i => i.disabled = !enable);
+}
+
+function buildHeader() {
+    thead.innerHTML = `
+        <tr>
+            <th>Spelare</th>
+            <th>HCP</th>
+            ${courses.map(c => `<th>${c}</th>`).join("")}
+            <th>Brutto</th>
+            <th>Netto</th>
+        </tr>
+    `;
+}
+
+function addPlayer() {
+    const name = prompt("Spelarnamn:");
+    if (!name) return;
+
+    const hcp = Number(prompt("Handicap:", "18")) || 0;
+
+    const row = tbody.insertRow();
+    row.innerHTML = `
+        <td class="player">${name}</td>
+        <td><input class="hcp" value="${hcp}" disabled></td>
+        ${courses.map(() => `<td><input class="score" inputmode="numeric" disabled></td>`).join("")}
+        <td class="brutto">0</td>
+        <td class="netto">0</td>
+    `;
+    update();
+}
+
+function removePlayer() {
+    if (!tbody.rows.length) return;
+    const names = [...tbody.rows].map(r => r.cells[0].innerText);
+    const name = prompt("Ta bort spelare:\n" + names.join(", "));
+    [...tbody.rows].forEach(r => {
+        if (r.cells[0].innerText === name) r.remove();
+    });
+    update();
+}
+
+table.addEventListener("input", update);
+
+function update() {
+    [...tbody.rows].forEach(row => {
+        let brutto = 0;
+        row.querySelectorAll(".score").forEach(i => {
+            brutto += Number(i.value) || 0;
+        });
+
+        const hcp = Number(row.querySelector(".hcp").value) || 0;
+        const netto = brutto - hcp;
+
+        row.querySelector(".brutto").textContent = brutto;
+        row.querySelector(".netto").textContent = netto;
+    });
+
+    sortTable();
+    medals();
+    save();
+}
+
+function sortTable() {
+    [...tbody.rows]
+        .sort((a, b) =>
+            Number(a.querySelector(".netto").textContent) -
+            Number(b.querySelector(".netto").textContent)
+        )
+        .forEach(r => tbody.appendChild(r));
+}
+
+function medals() {
+    [...tbody.rows].forEach((r, i) => {
+        r.classList.remove("medal-1", "medal-2", "medal-3");
+        if (i === 0) r.classList.add("medal-1");
+        if (i === 1) r.classList.add("medal-2");
+        if (i === 2) r.classList.add("medal-3");
+    });
+}
+
+function save() {
+    localStorage.setItem("golfData", tbody.innerHTML);
+}
+
+function load() {
+    const data = localStorage.getItem("golfData");
+    if (data) tbody.innerHTML = data;
+    buildHeader();
+    medals();
+    enableInputs(false);
+}
+
+load();
+</script>
+
+</body>
+</html>
